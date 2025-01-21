@@ -21,8 +21,12 @@ FetchContent_MakeAvailable(googletest)
 enable_testing()
 include(GoogleTest)
 
+add_library(kvstore
+  src/record.cpp)
+target_include_directories(kvstore PUBLIC include)
+
 add_executable(tests
+  tests/record_test.cpp
   tests/test_util_test.cpp)
-target_include_directories(tests PRIVATE include)
-target_link_libraries(tests PRIVATE GTest::gtest_main)
+target_link_libraries(tests PRIVATE kvstore GTest::gtest_main)
 gtest_discover_tests(tests)
