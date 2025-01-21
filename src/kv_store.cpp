@@ -106,6 +106,7 @@ void KvStore::recover() {
 
   // Without this, the next record would land after the half-finished one, which
   // would then look like damage in the middle of the log.
+  log_size_ = offset;
   discarded_bytes_ = log_size - offset;
   if (discarded_bytes_ > 0 &&
       ::ftruncate(log_fd_.get(), static_cast<off_t>(offset)) != 0) {
@@ -114,10 +115,23 @@ void KvStore::recover() {
 }
 
 void KvStore::append(RecordType type, std::string_view key, std::string_view value) {
+  if (refuse_writes_) {
+    throw WritesRefusedError("writes are refused after an earlier failure; reopen the store");
+  }
   std::string record;
   record.reserve(kHeaderSize + key.size() + value.size());
   encode_record(record, type, key, value);
-  if (!write_all(log_fd_.get(), record)) throw_errno("cannot write to the log");
+  if (!write_all(log_fd_.get(), record)) {
+    const int write_error = errno;  // ftruncate may replace it
+    // Part of the record may be stored, for example when the disk is full. Cut
+    // it off, or the next record would land after it and look like damage.
+    if (::ftruncate(log_fd_.get(), static_cast<off_t>(log_size_)) != 0) {
+      refuse_writes_ = true;
+    }
+    throw std::system_error(write_error, std::generic_category(),
+                            "cannot write to the log");
+  }
+  log_size_ += record.size();
 }
 
 void KvStore::put(std::string_view key, std::string_view value) {

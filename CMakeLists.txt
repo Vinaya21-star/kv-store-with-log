@@ -29,9 +29,13 @@ target_include_directories(kvstore PUBLIC include)
 
 add_executable(tests
   tests/crc32_test.cpp
+  tests/failure_test.cpp
+  tests/fault_injection.cpp
   tests/kv_store_test.cpp
   tests/record_test.cpp
   tests/recovery_test.cpp
   tests/test_util_test.cpp)
 target_link_libraries(tests PRIVATE kvstore GTest::gtest_main)
+# Sends these system calls to the __wrap_ functions in tests/fault_injection.cpp.
+target_link_options(tests PRIVATE LINKER:--wrap=ftruncate,--wrap=write)
 gtest_discover_tests(tests)

@@ -18,13 +18,20 @@ class DamagedLogError : public std::runtime_error {
   using std::runtime_error::runtime_error;
 };
 
+// An earlier failure left the log in an unknown state, so the store accepts no
+// more writes. get() still works. Reopen the store to recover.
+class WritesRefusedError : public std::runtime_error {
+ public:
+  using std::runtime_error::runtime_error;
+};
+
 // A key-value store that keeps all data in memory. Every change is appended to
 // the file `log` in the database folder before it is applied, and the log is
 // replayed when the store is opened. A write that a crash cut off is removed from
 // the end of the log. Not safe for use from several threads.
 //
 // Every function throws std::system_error when the operating system reports a
-// failure.
+// failure. A put() or del() that throws doesn't change the data in memory.
 class KvStore {
  public:
   // Opens the database in `folder`, creating the folder if it doesn't exist.
@@ -53,6 +60,8 @@ class KvStore {
 
   std::string log_path_;
   UniqueFd log_fd_;
+  std::uint64_t log_size_ = 0;  // where the last complete record ends
   std::uint64_t discarded_bytes_ = 0;
+  bool refuse_writes_ = false;
   std::unordered_map<std::string, std::string> data_;
 };
