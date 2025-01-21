@@ -3,12 +3,20 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <unordered_map>
 
 #include "record.h"
 #include "unique_fd.h"
+
+// The log holds something that no interrupted write can explain. Opening fails
+// and the file is left as it is, so nothing that could still be saved is lost.
+class DamagedLogError : public std::runtime_error {
+ public:
+  using std::runtime_error::runtime_error;
+};
 
 // A key-value store that keeps all data in memory. Every change is appended to
 // the file `log` in the database folder before it is applied, and the log is
@@ -19,6 +27,7 @@
 class KvStore {
  public:
   // Opens the database in `folder`, creating the folder if it doesn't exist.
+  // Throws DamagedLogError if the log can't be trusted.
   explicit KvStore(const std::string& folder);
 
   KvStore(const KvStore&) = delete;

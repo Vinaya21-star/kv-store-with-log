@@ -7,7 +7,8 @@ using namespace std::string_literals;
 TEST(Record, PutHasTheDocumentedBytes) {
   std::string out;
   encode_record(out, RecordType::Put, "ab", "xyz");
-  EXPECT_EQ(out, "\x01"
+  EXPECT_EQ(out, "\x3f\x13\xd7\x34"  // zlib's CRC-32 of the lines below
+                 "\x01"
                  "\x02\0\0\0"
                  "\x03\0\0\0"
                  "abxyz"s);
@@ -16,7 +17,8 @@ TEST(Record, PutHasTheDocumentedBytes) {
 TEST(Record, DeleteHasNoValue) {
   std::string out;
   encode_record(out, RecordType::Delete, "k", "");
-  EXPECT_EQ(out, "\x02\x01\0\0\0\0\0\0\0k"s);
+  EXPECT_EQ(out, "\xd8\x14\x64\x2a"
+                 "\x02\x01\0\0\0\0\0\0\0k"s);
 }
 
 TEST(Record, HeaderRoundTrip) {
@@ -30,6 +32,7 @@ TEST(Record, HeaderRoundTrip) {
   EXPECT_EQ(header.key_size, key.size());
   EXPECT_EQ(header.value_size, value.size());
   EXPECT_EQ(header.record_size(), out.size());
+  EXPECT_EQ(header.checksum, compute_checksum(out.substr(0, kHeaderSize), key + value));
   EXPECT_EQ(out.substr(kHeaderSize, header.key_size), key);
   EXPECT_EQ(out.substr(kHeaderSize + header.key_size), value);
 }
@@ -45,7 +48,7 @@ TEST(Record, RecordsAreAppendedBackToBack) {
 
 TEST(Record, SizeLimits) {
   const auto within = [](std::uint32_t key_size, std::uint32_t value_size) {
-    return RecordHeader{1, key_size, value_size}.sizes_within_limits();
+    return RecordHeader{0, 1, key_size, value_size}.sizes_within_limits();
   };
   EXPECT_FALSE(within(0, 0));
   EXPECT_TRUE(within(1, 0));
@@ -55,6 +58,6 @@ TEST(Record, SizeLimits) {
 }
 
 TEST(Record, LargestSizesDoNotOverflow) {
-  const RecordHeader header{1, 0xffffffff, 0xffffffff};
+  const RecordHeader header{0, 1, 0xffffffff, 0xffffffff};
   EXPECT_EQ(header.record_size(), 2 * 0xffffffffULL + kHeaderSize);
 }

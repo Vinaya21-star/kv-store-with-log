@@ -2,6 +2,8 @@
 
 #include <cassert>
 
+#include "crc32.h"
+
 namespace {
 
 // Bytes are written one by one instead of copying the integer (or a struct), so
@@ -25,9 +27,13 @@ std::uint32_t get_u32(std::string_view bytes) {
 
 void encode_record(std::string& out, RecordType type, std::string_view key,
                    std::string_view value) {
-  out.push_back(static_cast<char>(type));
-  put_u32(out, static_cast<std::uint32_t>(key.size()));
-  put_u32(out, static_cast<std::uint32_t>(value.size()));
+  std::string fields;  // the header fields covered by the checksum
+  fields.push_back(static_cast<char>(type));
+  put_u32(fields, static_cast<std::uint32_t>(key.size()));
+  put_u32(fields, static_cast<std::uint32_t>(value.size()));
+
+  put_u32(out, crc32(value, crc32(key, crc32(fields))));
+  out.append(fields);
   out.append(key);
   out.append(value);
 }
@@ -35,8 +41,14 @@ void encode_record(std::string& out, RecordType type, std::string_view key,
 RecordHeader decode_header(std::string_view bytes) {
   assert(bytes.size() >= kHeaderSize);
   RecordHeader header;
-  header.type = static_cast<std::uint8_t>(bytes[0]);
-  header.key_size = get_u32(bytes.substr(1, 4));
-  header.value_size = get_u32(bytes.substr(5, 4));
+  header.checksum = get_u32(bytes.substr(0, 4));
+  header.type = static_cast<std::uint8_t>(bytes[4]);
+  header.key_size = get_u32(bytes.substr(5, 4));
+  header.value_size = get_u32(bytes.substr(9, 4));
   return header;
+}
+
+std::uint32_t compute_checksum(std::string_view header_bytes, std::string_view body) {
+  assert(header_bytes.size() == kHeaderSize);
+  return crc32(body, crc32(header_bytes.substr(4)));
 }
