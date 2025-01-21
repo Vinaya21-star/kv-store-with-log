@@ -22,10 +22,12 @@ enable_testing()
 include(GoogleTest)
 
 add_library(kvstore
+  src/kv_store.cpp
   src/record.cpp)
 target_include_directories(kvstore PUBLIC include)
 
 add_executable(tests
+  tests/kv_store_test.cpp
   tests/record_test.cpp
   tests/test_util_test.cpp)
 target_link_libraries(tests PRIVATE kvstore GTest::gtest_main)
