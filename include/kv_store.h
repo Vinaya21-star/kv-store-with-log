@@ -20,7 +20,8 @@ class DamagedLogError : public std::runtime_error {
 
 // A key-value store that keeps all data in memory. Every change is appended to
 // the file `log` in the database folder before it is applied, and the log is
-// replayed when the store is opened. Not safe for use from several threads.
+// replayed when the store is opened. A write that a crash cut off is removed from
+// the end of the log. Not safe for use from several threads.
 //
 // Every function throws std::system_error when the operating system reports a
 // failure.
@@ -43,11 +44,15 @@ class KvStore {
 
   std::size_t size() const { return data_.size(); }
 
+  // How much of a half-finished last write was cut off when opening. Usually 0.
+  std::uint64_t discarded_bytes() const { return discarded_bytes_; }
+
  private:
   void recover();
   void append(RecordType type, std::string_view key, std::string_view value);
 
   std::string log_path_;
   UniqueFd log_fd_;
+  std::uint64_t discarded_bytes_ = 0;
   std::unordered_map<std::string, std::string> data_;
 };

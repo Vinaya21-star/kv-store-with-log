@@ -42,6 +42,13 @@ bool write_all(int fd, std::string_view bytes) {
   return true;
 }
 
+// Fills all of `buffer`. The caller has checked that the file is long enough, so
+// a short read is a failing drive, not the end of the log.
+void read_exactly(std::istream& in, std::string& buffer) {
+  in.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
+  if (!in) throw std::runtime_error("cannot read the log");
+}
+
 }  // namespace
 
 KvStore::KvStore(const std::string& folder) : log_path_(folder + "/log") {
@@ -62,21 +69,26 @@ void KvStore::recover() {
     return " at byte " + std::to_string(offset) + " of " + log_path_;
   };
 
+  // Leaves the loop early, with `offset` at the end of the last valid record,
+  // when the last write turns out to be half-finished.
   while (offset < log_size) {
     const std::uint64_t remaining = log_size - offset;
-    if (remaining < kHeaderSize) throw std::runtime_error("incomplete record" + where());
-    log.read(header_bytes.data(), static_cast<std::streamsize>(header_bytes.size()));
+    if (remaining < kHeaderSize) break;
+    read_exactly(log, header_bytes);
     const RecordHeader header = decode_header(header_bytes);
+    if (header.record_size() > remaining) break;
 
-    // Check the sizes before reserving memory for them.
-    if (header.record_size() > remaining) {
-      throw std::runtime_error("incomplete record" + where());
+    // Check the sizes before reserving memory for them. Sizes that put() would
+    // have refused mean the same as a bad checksum.
+    bool valid = header.sizes_within_limits();
+    if (valid) {
+      body.resize(header.key_size + header.value_size);
+      read_exactly(log, body);
+      valid = compute_checksum(header_bytes, body) == header.checksum;
     }
-    if (!header.sizes_within_limits()) throw DamagedLogError("damaged record" + where());
-    body.resize(header.key_size + header.value_size);
-    log.read(body.data(), static_cast<std::streamsize>(body.size()));
-    if (!log) throw std::runtime_error("cannot read " + log_path_);
-    if (compute_checksum(header_bytes, body) != header.checksum) {
+    if (!valid) {
+      const bool is_last_record = header.record_size() == remaining;
+      if (is_last_record) break;
       throw DamagedLogError("damaged record" + where());
     }
 
@@ -90,6 +102,14 @@ void KvStore::recover() {
       throw DamagedLogError("unknown record type" + where());
     }
     offset += header.record_size();
+  }
+
+  // Without this, the next record would land after the half-finished one, which
+  // would then look like damage in the middle of the log.
+  discarded_bytes_ = log_size - offset;
+  if (discarded_bytes_ > 0 &&
+      ::ftruncate(log_fd_.get(), static_cast<off_t>(offset)) != 0) {
+    throw_errno("cannot cut off the half-finished write in " + log_path_);
   }
 }
 
