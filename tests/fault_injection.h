@@ -8,6 +8,7 @@
 // linker option --wrap in CMakeLists.txt redirects the calls to here.
 //
 // Each call has a name made of the function and the file, such as "write log".
+// For any folder, the file part is "folder".
 struct FaultInjection {
   std::vector<std::string> calls;   // every call so far, in order
   std::string fail_on;              // calls with this name fail with EIO

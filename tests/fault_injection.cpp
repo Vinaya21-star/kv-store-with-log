@@ -16,7 +16,9 @@ bool should_fail(const std::string& function, int fd) {
   if (active == nullptr) return false;
   const std::filesystem::path path =
       std::filesystem::read_symlink("/proc/self/fd/" + std::to_string(fd));
-  const std::string call = function + " " + path.filename().string();
+  const std::string file =
+      std::filesystem::is_directory(path) ? "folder" : path.filename().string();
+  const std::string call = function + " " + file;
   active->calls.push_back(call);
   return call == active->fail_on;
 }

@@ -65,11 +65,22 @@ void read_exactly(std::istream& in, std::string& buffer) {
 KvStore::KvStore(const std::string& folder, SyncMode mode, std::uint32_t sync_every)
     : mode_(mode), sync_every_(sync_every), log_path_(folder + "/log") {
   if (sync_every == 0) throw std::invalid_argument("sync_every must be at least 1");
-  if (::mkdir(folder.c_str(), 0755) != 0 && errno != EEXIST) {
+  // A new file or folder is an entry in the folder above it. That entry needs its
+  // own sync, or a power cut can lose the whole file, however well it was synced.
+  if (::mkdir(folder.c_str(), 0755) == 0) {
+    const UniqueFd parent = open_file(folder + "/..", O_RDONLY | O_DIRECTORY);
+    if (!sync_file(parent.get())) throw_errno("cannot sync the folder above " + folder);
+  } else if (errno != EEXIST) {
     throw_errno("cannot create " + folder);
   }
+  folder_fd_ = open_file(folder, O_RDONLY | O_DIRECTORY);
   log_fd_ = open_file(log_path_, O_RDWR | O_CREAT | O_APPEND);
   recover();
+
+  // Done on every opening, not only when the log is new: an earlier process may
+  // have died after creating or writing the log but before syncing it.
+  sync_log();
+  if (!sync_file(folder_fd_.get())) throw_errno("cannot sync " + folder);
 }
 
 KvStore::~KvStore() {

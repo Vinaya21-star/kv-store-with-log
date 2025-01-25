@@ -76,3 +76,28 @@ TEST(Sync, WritesAreRefusedAfterAFailedSync) {
   EXPECT_EQ(store.get("key"), "old");
   EXPECT_EQ(faults.calls, Calls{});
 }
+
+TEST(Sync, OpeningSyncsTheLogAndItsFolderInEveryMode) {
+  for (const SyncMode mode : {SyncMode::Always, SyncMode::EveryN, SyncMode::Never}) {
+    TempFolder folder;
+    for (int opening = 0; opening < 2; ++opening) {
+      FaultInjection faults;
+      KvStore store(folder.path(), mode);
+      EXPECT_EQ(faults.calls, (Calls{"fsync log", "fsync folder"}));
+    }
+  }
+}
+
+TEST(Sync, NewDatabaseFolderIsSyncedInItsParent) {
+  TempFolder folder;
+  FaultInjection faults;
+  KvStore store(folder.file("db"));
+  EXPECT_EQ(faults.calls, (Calls{"fsync folder", "fsync log", "fsync folder"}));
+}
+
+TEST(Sync, OpeningFailsIfTheFolderCannotBeSynced) {
+  TempFolder folder;
+  FaultInjection faults;
+  faults.fail_on = "fsync folder";
+  EXPECT_THROW(KvStore(folder.path()), std::system_error);
+}

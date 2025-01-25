@@ -45,7 +45,8 @@ enum class SyncMode {
 class KvStore {
  public:
   // Opens the database in `folder`, creating the folder if it doesn't exist.
-  // Throws DamagedLogError if the log can't be trusted.
+  // Throws DamagedLogError if the log can't be trusted. In every mode, what the
+  // log holds is safely on the drive once this returns.
   // `sync_every` is the N of SyncMode::EveryN.
   explicit KvStore(const std::string& folder, SyncMode mode = SyncMode::Always,
                    std::uint32_t sync_every = 100);
@@ -79,6 +80,7 @@ class KvStore {
   std::uint32_t unsynced_writes_ = 0;  // only counted in EveryN mode
 
   std::string log_path_;
+  UniqueFd folder_fd_;
   UniqueFd log_fd_;
   std::uint64_t log_size_ = 0;  // where the last complete record ends
   std::uint64_t discarded_bytes_ = 0;
