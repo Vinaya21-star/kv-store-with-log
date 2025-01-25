@@ -31,6 +31,7 @@ FaultInjection::~FaultInjection() { active = nullptr; }
 extern "C" {
 
 ssize_t __real_write(int fd, const void* data, size_t size);
+int __real_fsync(int fd);
 int __real_ftruncate(int fd, off_t size);
 
 ssize_t __wrap_write(int fd, const void* data, size_t size) {
@@ -42,6 +43,14 @@ ssize_t __wrap_write(int fd, const void* data, size_t size) {
     size = std::min(size, active->largest_write);
   }
   return __real_write(fd, data, size);
+}
+
+int __wrap_fsync(int fd) {
+  if (should_fail("fsync", fd)) {
+    errno = EIO;
+    return -1;
+  }
+  return __real_fsync(fd);
 }
 
 int __wrap_ftruncate(int fd, off_t size) {

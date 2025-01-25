@@ -34,8 +34,9 @@ add_executable(tests
   tests/kv_store_test.cpp
   tests/record_test.cpp
   tests/recovery_test.cpp
+  tests/sync_test.cpp
   tests/test_util_test.cpp)
 target_link_libraries(tests PRIVATE kvstore GTest::gtest_main)
 # Sends these system calls to the __wrap_ functions in tests/fault_injection.cpp.
-target_link_options(tests PRIVATE LINKER:--wrap=ftruncate,--wrap=write)
+target_link_options(tests PRIVATE LINKER:--wrap=fsync,--wrap=ftruncate,--wrap=write)
 gtest_discover_tests(tests)

@@ -42,6 +42,17 @@ bool write_all(int fd, std::string_view bytes) {
   return true;
 }
 
+// Waits until the drive has stored the file. Returns false, with errno set, on
+// failure.
+bool sync_file(int fd) {
+#ifdef __APPLE__
+  // On macOS, fsync() leaves the data in the drive's own cache.
+  return ::fcntl(fd, F_FULLFSYNC) == 0;
+#else
+  return ::fsync(fd) == 0;
+#endif
+}
+
 // Fills all of `buffer`. The caller has checked that the file is long enough, so
 // a short read is a failing drive, not the end of the log.
 void read_exactly(std::istream& in, std::string& buffer) {
@@ -51,12 +62,18 @@ void read_exactly(std::istream& in, std::string& buffer) {
 
 }  // namespace
 
-KvStore::KvStore(const std::string& folder) : log_path_(folder + "/log") {
+KvStore::KvStore(const std::string& folder, SyncMode mode, std::uint32_t sync_every)
+    : mode_(mode), sync_every_(sync_every), log_path_(folder + "/log") {
+  if (sync_every == 0) throw std::invalid_argument("sync_every must be at least 1");
   if (::mkdir(folder.c_str(), 0755) != 0 && errno != EEXIST) {
     throw_errno("cannot create " + folder);
   }
   log_fd_ = open_file(log_path_, O_RDWR | O_CREAT | O_APPEND);
   recover();
+}
+
+KvStore::~KvStore() {
+  if (unsynced_writes_ > 0 && !refuse_writes_) sync_file(log_fd_.get());
 }
 
 void KvStore::recover() {
@@ -132,6 +149,23 @@ void KvStore::append(RecordType type, std::string_view key, std::string_view val
                             "cannot write to the log");
   }
   log_size_ += record.size();
+
+  if (mode_ == SyncMode::Always) {
+    sync_log();
+  } else if (mode_ == SyncMode::EveryN) {
+    ++unsynced_writes_;
+    if (unsynced_writes_ == sync_every_) sync_log();
+  }
+}
+
+void KvStore::sync_log() {
+  if (!sync_file(log_fd_.get())) {
+    // Trying again isn't safe: the system may have dropped the data that it
+    // couldn't store, and a second fsync() would then wrongly report success.
+    refuse_writes_ = true;
+    throw_errno("cannot sync the log");
+  }
+  unsynced_writes_ = 0;
 }
 
 void KvStore::put(std::string_view key, std::string_view value) {

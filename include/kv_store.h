@@ -25,6 +25,15 @@ class WritesRefusedError : public std::runtime_error {
   using std::runtime_error::runtime_error;
 };
 
+// When a write is forced from the operating system's memory to the drive. This
+// only matters for a power cut or a crash of the whole system. If just this
+// process dies, the system still has the data in every mode.
+enum class SyncMode {
+  Always,  // before every put() and del() returns: safest, slowest
+  EveryN,  // after every N writes: a power cut may lose the last N - 1
+  Never    // whenever the operating system decides
+};
+
 // A key-value store that keeps all data in memory. Every change is appended to
 // the file `log` in the database folder before it is applied, and the log is
 // replayed when the store is opened. A write that a crash cut off is removed from
@@ -32,11 +41,17 @@ class WritesRefusedError : public std::runtime_error {
 //
 // Every function throws std::system_error when the operating system reports a
 // failure. A put() or del() that throws doesn't change the data in memory.
+// If it was the sync that failed, the change may still be there after reopening.
 class KvStore {
  public:
   // Opens the database in `folder`, creating the folder if it doesn't exist.
   // Throws DamagedLogError if the log can't be trusted.
-  explicit KvStore(const std::string& folder);
+  // `sync_every` is the N of SyncMode::EveryN.
+  explicit KvStore(const std::string& folder, SyncMode mode = SyncMode::Always,
+                   std::uint32_t sync_every = 100);
+
+  // In EveryN mode, syncs the last few writes. An error can't be reported here.
+  ~KvStore();
 
   KvStore(const KvStore&) = delete;
   KvStore& operator=(const KvStore&) = delete;
@@ -57,6 +72,11 @@ class KvStore {
  private:
   void recover();
   void append(RecordType type, std::string_view key, std::string_view value);
+  void sync_log();
+
+  SyncMode mode_;
+  std::uint32_t sync_every_;
+  std::uint32_t unsynced_writes_ = 0;  // only counted in EveryN mode
 
   std::string log_path_;
   UniqueFd log_fd_;
