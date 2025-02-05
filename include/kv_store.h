@@ -66,6 +66,11 @@ class KvStore {
   // Returns false, and writes nothing, if the key doesn't exist.
   bool del(std::string_view key);
 
+  // Rewrites the log with only the current keys and values. A crash at any point
+  // leaves a complete log, either the old or the new one. If this throws, no data
+  // is lost, and writes are still accepted unless a sync was what failed.
+  void compact();
+
   std::size_t size() const { return data_.size(); }
 
   // How much of a half-finished last write was cut off when opening. Usually 0.
@@ -73,6 +78,7 @@ class KvStore {
 
  private:
   void recover();
+  void check_writes_allowed() const;
   void append(RecordType type, std::string_view key, std::string_view value);
   void sync_log();
 
@@ -81,6 +87,7 @@ class KvStore {
   std::uint32_t unsynced_writes_ = 0;  // only counted in EveryN mode
 
   std::string log_path_;
+  std::string new_log_path_;  // where compaction builds the next log
   UniqueFd lock_fd_;  // first, so the lock is released after everything else
   UniqueFd folder_fd_;
   UniqueFd log_fd_;

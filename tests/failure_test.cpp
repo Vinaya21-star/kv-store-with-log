@@ -1,38 +1,6 @@
-#include <sys/resource.h>
-
-#include <csignal>
-
 #include "fault_injection.h"
 #include "kv_store.h"
 #include "test_util.h"
-
-namespace {
-
-// Limits the size of files this process can write. A write that crosses the
-// limit is stored up to the limit and the next one fails, like on a full disk.
-class FileSizeLimit {
- public:
-  explicit FileSizeLimit(std::uint64_t bytes) {
-    // By default, crossing the limit also kills the process with this signal.
-    old_handler_ = std::signal(SIGXFSZ, SIG_IGN);
-    ::getrlimit(RLIMIT_FSIZE, &old_limit_);
-    rlimit limit = old_limit_;
-    limit.rlim_cur = bytes;
-    if (::setrlimit(RLIMIT_FSIZE, &limit) != 0) throw std::runtime_error("setrlimit");
-  }
-  ~FileSizeLimit() {
-    ::setrlimit(RLIMIT_FSIZE, &old_limit_);
-    std::signal(SIGXFSZ, old_handler_);
-  }
-  FileSizeLimit(const FileSizeLimit&) = delete;
-  FileSizeLimit& operator=(const FileSizeLimit&) = delete;
-
- private:
-  rlimit old_limit_{};
-  void (*old_handler_)(int) = SIG_DFL;
-};
-
-}  // namespace
 
 TEST(Failure, ShortWritesAreContinued) {
   TempFolder folder;
