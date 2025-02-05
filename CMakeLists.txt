@@ -32,6 +32,7 @@ add_executable(tests
   tests/failure_test.cpp
   tests/fault_injection.cpp
   tests/kv_store_test.cpp
+  tests/lock_test.cpp
   tests/record_test.cpp
   tests/recovery_test.cpp
   tests/sync_test.cpp

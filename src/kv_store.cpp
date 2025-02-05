@@ -1,6 +1,7 @@
 #include "kv_store.h"
 
 #include <fcntl.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -72,6 +73,17 @@ KvStore::KvStore(const std::string& folder, SyncMode mode, std::uint32_t sync_ev
     if (!sync_file(parent.get())) throw_errno("cannot sync the folder above " + folder);
   } else if (errno != EEXIST) {
     throw_errno("cannot create " + folder);
+  }
+  // Before touching anything else, make sure no other process is using the files.
+  // The system releases the lock when the process ends, however it ends. The lock
+  // file itself is never deleted: a process could then lock the deleted file
+  // while another one locks a new file with the same name.
+  lock_fd_ = open_file(folder + "/lock", O_RDWR | O_CREAT);
+  if (::flock(lock_fd_.get(), LOCK_EX | LOCK_NB) != 0) {
+    if (errno == EWOULDBLOCK) {
+      throw std::runtime_error("the database in " + folder + " is already open");
+    }
+    throw_errno("cannot lock " + folder);
   }
   folder_fd_ = open_file(folder, O_RDONLY | O_DIRECTORY);
   log_fd_ = open_file(log_path_, O_RDWR | O_CREAT | O_APPEND);
