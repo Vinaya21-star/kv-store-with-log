@@ -35,6 +35,7 @@ add_executable(tests
   tests/kill_test.cpp
   tests/kv_store_test.cpp
   tests/lock_test.cpp
+  tests/random_test.cpp
   tests/record_test.cpp
   tests/recovery_test.cpp
   tests/sync_test.cpp
