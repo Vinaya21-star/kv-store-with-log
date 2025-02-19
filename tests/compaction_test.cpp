@@ -118,6 +118,21 @@ TEST(Compaction, FullDiskLeavesTheStoreUsable) {
   expect_filled(reopened);
 }
 
+// A failed write is undone by cutting the log back to its last known size, which
+// compaction changes.
+TEST(Compaction, FailedWriteAfterwardsIsUndone) {
+  TempFolder folder;
+  KvStore store(folder.path());
+  fill(store);
+  store.compact();
+  const std::string log = read_file(folder.file("log"));
+  {
+    FileSizeLimit limit(log.size() + 5);
+    EXPECT_THROW(store.put("a", "2"), std::system_error);
+  }
+  EXPECT_EQ(read_file(folder.file("log")), log);
+}
+
 TEST(Compaction, FailedRenameLeavesTheStoreUsable) {
   TempFolder folder;
   {
