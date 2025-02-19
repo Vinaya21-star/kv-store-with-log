@@ -30,6 +30,9 @@ target_include_directories(kvstore PUBLIC include)
 add_executable(kv src/main.cpp)
 target_link_libraries(kv PRIVATE kvstore)
 
+add_executable(benchmark bench/benchmark.cpp)
+target_link_libraries(benchmark PRIVATE kvstore)
+
 add_executable(tests
   tests/compaction_test.cpp
   tests/crc32_test.cpp
